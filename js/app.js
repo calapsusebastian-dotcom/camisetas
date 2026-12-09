@@ -432,12 +432,7 @@ function pintarHistorial() {
   $("#st-total").textContent = entregas.length;
   $("#st-meta").textContent = META_TOTAL ? `de ${META_TOTAL}` : "";
 
-  const texto = $("#buscar").value.trim().toLowerCase();
-  const desde = filtro === "todas" ? 0 : inicioDe(filtro);
-  const lista = entregas.filter((e) =>
-    e.fechaMs >= desde &&
-    (!texto || e.nombre.toLowerCase().includes(texto) || e.cedula.includes(texto.replace(/\D/g, "") || "§"))
-  );
+  const lista = listaFiltrada();
 
   const cont = $("#lista");
   if (!lista.length) {
@@ -489,18 +484,128 @@ $("#lista").addEventListener("click", async (ev) => {
   } catch (err) { console.warn(err); }
 });
 
-// Descargar CSV (abre en Excel)
-$("#btn-csv").addEventListener("click", () => {
-  if (!entregas.length) return toast("No hay entregas para descargar.");
-  const filas = [["Nombre", "Cedula", "Talla", "Entregado por", "Fecha", "Hora"]];
-  entregas.forEach((e) => filas.push([e.nombre, e.cedula, e.talla, e.entregadoPor,
-    new Date(e.fechaMs).toLocaleDateString("es-CO"), fmtHora(e.fechaMs)]));
-  const csv = "﻿" + filas.map((f) => f.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = `entregas-camisetas-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+// Lista según el filtro (Hoy / Semana / Todas) y la búsqueda
+function listaFiltrada() {
+  const texto = $("#buscar").value.trim().toLowerCase();
+  const desde = filtro === "todas" ? 0 : inicioDe(filtro);
+  return entregas.filter((e) =>
+    e.fechaMs >= desde &&
+    (!texto || e.nombre.toLowerCase().includes(texto) || e.cedula.includes(texto.replace(/\D/g, "") || "§"))
+  );
+}
+
+// ---------- Descargar Excel con foto y firma ----------
+function cargarScript(url) {
+  return new Promise((ok, mal) => {
+    if (window.ExcelJS) return ok();
+    const s = document.createElement("script");
+    s.src = url; s.onload = ok; s.onerror = () => mal(new Error("No se pudo cargar ExcelJS"));
+    document.head.appendChild(s);
+  });
+}
+
+// Reduce una imagen (dataURL) para que el Excel no pese demasiado
+function reducirImagen(dataUrl, maxAncho, maxAlto, tipo = "image/jpeg") {
+  return new Promise((ok) => {
+    if (!dataUrl) return ok(null);
+    const img = new Image();
+    img.onload = () => {
+      const esc = Math.min(1, maxAncho / img.width, maxAlto / img.height);
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * esc); c.height = Math.round(img.height * esc);
+      const x = c.getContext("2d");
+      x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(img, 0, 0, c.width, c.height);
+      ok({ data: c.toDataURL(tipo, 0.8), w: c.width, h: c.height });
+    };
+    img.onerror = () => ok(null);
+    img.src = dataUrl;
+  });
+}
+
+let exportando = false;
+$("#btn-csv").addEventListener("click", async () => {
+  if (exportando) return;
+  const lista = listaFiltrada();
+  if (!lista.length) return toast("No hay entregas para descargar con este filtro.");
+  exportando = true;
+  try {
+    toast("Preparando Excel…");
+    await cargarScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
+
+    // 1) Traer foto y firma completas de cada entrega (de 10 en 10)
+    const evid = {};
+    for (let i = 0; i < lista.length; i += 10) {
+      const lote = lista.slice(i, i + 10);
+      const docs = await Promise.all(lote.map((e) => getDoc(doc(colEvidencias, e.id)).catch(() => null)));
+      docs.forEach((d, k) => { evid[lote[k].id] = d && d.exists() ? d.data() : {}; });
+      toast(`Preparando Excel… ${Math.min(i + 10, lista.length)} de ${lista.length}`);
+    }
+
+    // 2) Armar el libro
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "Entrega de camisetas";
+    const ws = wb.addWorksheet("Entregas", { views: [{ state: "frozen", ySplit: 1 }] });
+    ws.columns = [
+      { header: "#", key: "n", width: 5 },
+      { header: "Foto", key: "foto", width: 18 },
+      { header: "Nombre", key: "nombre", width: 32 },
+      { header: "Cédula", key: "cedula", width: 16 },
+      { header: "Talla", key: "talla", width: 8 },
+      { header: "Entregado por", key: "por", width: 24 },
+      { header: "Fecha", key: "fecha", width: 13 },
+      { header: "Hora", key: "hora", width: 10 },
+      { header: "Firma", key: "firma", width: 30 }
+    ];
+    const cab = ws.getRow(1);
+    cab.height = 26;
+    cab.eachCell((c) => {
+      c.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F5C43" } };
+      c.alignment = { vertical: "middle", horizontal: "center" };
+    });
+
+    const ALTO_PX = 100; // alto de cada fila en píxeles
+    for (let i = 0; i < lista.length; i++) {
+      const e = lista[i];
+      const ev = evid[e.id] || {};
+      const fila = ws.addRow({
+        n: i + 1, nombre: e.nombre, cedula: e.cedula, talla: e.talla, por: e.entregadoPor,
+        fecha: new Date(e.fechaMs).toLocaleDateString("es-CO"), hora: fmtHora(e.fechaMs)
+      });
+      fila.height = ALTO_PX * 0.75; // Excel mide el alto en puntos
+      fila.eachCell((c) => { c.alignment = { vertical: "middle", horizontal: c.col === 3 ? "left" : "center", wrapText: true }; });
+      fila.getCell("cedula").numFmt = "@";
+
+      const foto = await reducirImagen(ev.foto || e.miniatura, 120, 90);
+      if (foto) {
+        const id = wb.addImage({ base64: foto.data, extension: "jpeg" });
+        ws.addImage(id, { tl: { col: 1.05, row: i + 1.05 }, ext: { width: foto.w, height: foto.h }, editAs: "oneCell" });
+      }
+      const firma = await reducirImagen(ev.firma, 200, 85, "image/png");
+      if (firma) {
+        const id = wb.addImage({ base64: firma.data, extension: "png" });
+        ws.addImage(id, { tl: { col: 8.05, row: i + 1.05 }, ext: { width: firma.w, height: firma.h }, editAs: "oneCell" });
+      }
+    }
+    ws.autoFilter = { from: "A1", to: "I1" };
+    ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" };
+
+    // 3) Descargar
+    const buf = await wb.xlsx.writeBuffer();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const nombreFiltro = { hoy: "hoy", semana: "semana", todas: "todas" }[filtro];
+    a.download = `entregas-camisetas-${nombreFiltro}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast(`Excel listo: ${lista.length} entregas.`);
+  } catch (err) {
+    console.error(err);
+    toast("No se pudo generar el Excel: " + err.message, true);
+  } finally {
+    exportando = false;
+  }
 });
 
 // ---------- Inicio ----------

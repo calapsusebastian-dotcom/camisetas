@@ -48,4 +48,4 @@ Para probar en el computador puedes usar `npx serve .` y abrir `http://localhost
 - **Sin señal:** la entrega queda guardada en el teléfono y se sube sola cuando vuelve la conexión (en el historial aparece "⏳ por subir"). El teléfono sí necesita internet la primera vez que se abre la app.
 - **Cédula repetida:** la app avisa y no deja registrar dos entregas a la misma cédula. Para permitirlo, cambia `PERMITIR_DUPLICADOS` a `true` al inicio de `js/app.js`.
 - Desde la app nadie puede editar ni borrar registros; eso solo se hace desde la consola de Firebase.
-- El botón de descarga del historial genera un CSV que abre directo en Excel.
+- El botón de descarga del historial genera un **Excel (.xlsx) con la foto y la firma** de cada entrega, según el filtro y la búsqueda que tengas puestos.
