@@ -26,14 +26,19 @@ firestore.rules         Reglas de seguridad de la base de datos
 
 ## Subir el listado de asociados
 
-1. Firestore → **Reglas**: pega `firestore.rules`, pero en el bloque `asociados` cambia temporalmente `allow list, write: if false;` por:
+1. Firestore → **Reglas**: pega `firestore.rules`, pero cambia temporalmente todo el bloque `asociados` por:
    ```
-   allow list: if false;
-   allow write: if request.auth != null;
+   match /asociados/{cedula} {
+     allow get: if request.auth != null;
+     allow list: if false;
+     allow write: if request.auth != null;
+   }
    ```
    y publica.
 2. En la carpeta del proyecto ejecuta `node herramientas/subir-asociados.mjs`.
 3. **Vuelve a publicar `firestore.rules` tal como está en este proyecto**, para que nadie pueda modificar el listado.
+
+Desde la app se pueden **agregar** personas que no estén (botón *Agregar al listado*); corregir o borrar se hace en la consola.
 
 Sin señal, la app solo completa el nombre de las cédulas que ese teléfono ya haya consultado.
 

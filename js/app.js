@@ -77,7 +77,7 @@ const btnRegistrar = $("#btn-registrar");
 
 inEntregador.value = localStorage.getItem("entregador") || "";
 inEntregador.addEventListener("input", () => { localStorage.setItem("entregador", inEntregador.value.trim()); validar(); });
-inNombre.addEventListener("input", validar);
+inNombre.addEventListener("input", () => { mostrarAgregar(); validar(); });
 inCedula.addEventListener("input", () => {
   inCedula.value = inCedula.value.replace(/\D/g, "");
   estado.duplicado = null;
@@ -97,6 +97,11 @@ $$(".talla").forEach((b) => b.addEventListener("click", () => {
 // Al escribir la cédula, trae el nombre desde la colección "asociados".
 let nombreDelListado = "";
 let esperaBusqueda;
+let cedulaNueva = ""; // cédula consultada que no está en el listado
+const btnAgregar = $("#btn-agregar");
+function mostrarAgregar() {
+  btnAgregar.hidden = !(cedulaNueva && cedulaNueva === inCedula.value && inNombre.value.trim().length > 2);
+}
 function avisoListado(texto, encontrado = false) {
   const info = $("#cedula-info");
   info.textContent = texto;
@@ -109,7 +114,9 @@ function buscarAsociado() {
   // Si la cédula cambió, no dejar el nombre de la persona anterior.
   if (nombreDelListado && inNombre.value === nombreDelListado) inNombre.value = "";
   nombreDelListado = "";
+  cedulaNueva = "";
   avisoListado("");
+  mostrarAgregar();
 
   const c = inCedula.value;
   if (c.length < 7) return;
@@ -122,7 +129,9 @@ function buscarAsociado() {
         inNombre.value = nombreDelListado = snap.data().nombre;
         avisoListado("✓ Está en el listado.", true);
       } else {
+        cedulaNueva = c;
         avisoListado("No aparece en el listado. Verifica el número.");
+        mostrarAgregar();
       }
     } catch (e) {
       console.warn("No se pudo consultar el listado", e);
@@ -131,6 +140,33 @@ function buscarAsociado() {
     validar();
   }, 400);
 }
+
+btnAgregar.addEventListener("click", async () => {
+  const c = cedulaNueva;
+  const nombre = inNombre.value.trim().replace(/\s+/g, " ").toUpperCase();
+  if (!c || c !== inCedula.value) return;
+  // Desde la app no se puede corregir ni borrar: confirmar antes.
+  if (!confirm(`¿Agregar al listado?\n\n${nombre}\nC.C. ${fmtCedula(c)}`)) return;
+  btnAgregar.disabled = true;
+  try {
+    await authLista;
+    // Sin señal la escritura queda en el teléfono; a los 5 s seguimos.
+    await Promise.race([setDoc(doc(db, "asociados", c), { nombre }), new Promise((r) => setTimeout(r, 5000))]);
+    if (inCedula.value === c) {
+      cedulaNueva = "";
+      inNombre.value = nombreDelListado = nombre;
+      avisoListado("✓ Agregado al listado.", true);
+      mostrarAgregar();
+    }
+    toast("Persona agregada al listado.");
+  } catch (e) {
+    console.error(e);
+    toast("No se pudo agregar: " + (e.code || e.message), true);
+  } finally {
+    btnAgregar.disabled = false;
+    validar();
+  }
+});
 
 async function revisarDuplicado() {
   const c = inCedula.value.trim();
