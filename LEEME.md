@@ -9,6 +9,7 @@ index.html              Las 3 pantallas (registro, éxito, historial)
 css/styles.css          Diseño
 js/app.js               Lógica: cámara, firma, guardado, historial
 js/firebase-config.js   ← AQUÍ van los datos de tu proyecto Firebase
+js/asociados.js         Listado cédula → nombre (datos personales: está en .gitignore, no se sube a GitHub)
 firestore.rules         Reglas de seguridad de la base de datos
 ```
 

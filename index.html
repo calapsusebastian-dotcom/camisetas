@@ -91,13 +91,14 @@
       <section class="card">
         <div class="card-head"><span class="num">2</span><h2>Datos del asociado</h2></div>
         <div class="field">
-          <label for="nombre">Nombre completo</label>
-          <input id="nombre" type="text" placeholder="Ej. nombre y apellidos" autocomplete="off">
-        </div>
-        <div class="field">
           <label for="cedula">Cédula de ciudadanía</label>
           <input id="cedula" type="text" inputmode="numeric" placeholder="Número sin puntos" autocomplete="off" maxlength="12">
+          <small id="cedula-info" class="info" aria-live="polite" hidden></small>
           <small id="cedula-aviso" class="warn" hidden></small>
+        </div>
+        <div class="field">
+          <label for="nombre">Nombre completo</label>
+          <input id="nombre" type="text" placeholder="Ej. nombre y apellidos" autocomplete="off">
         </div>
         <div class="field">
           <span class="field-label">Talla de la camiseta</span>

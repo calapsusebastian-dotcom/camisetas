@@ -14,6 +14,12 @@ import { firebaseConfig, META_TOTAL, COLECCION } from "./firebase-config.js";
 // Si es false, no deja registrar dos entregas con la misma cédula.
 const PERMITIR_DUPLICADOS = false;
 
+// El listado no va en el repositorio (datos personales): si falta, la app sigue funcionando.
+let ASOCIADOS = {};
+import("./asociados.js")
+  .then((m) => { ASOCIADOS = m.ASOCIADOS; if ($("#cedula").value) { buscarAsociado(); validar(); } })
+  .catch(() => console.warn("Sin listado de asociados (js/asociados.js)."));
+
 // ---------- Firebase ----------
 const app = initializeApp(firebaseConfig);
 // Caché local: si se va la señal en la finca, se guarda en el teléfono y se sube al volver.
@@ -82,6 +88,7 @@ inCedula.addEventListener("input", () => {
   inCedula.value = inCedula.value.replace(/\D/g, "");
   estado.duplicado = null;
   $("#cedula-aviso").hidden = true;
+  buscarAsociado();
   validar();
 });
 inCedula.addEventListener("blur", revisarDuplicado);
@@ -92,6 +99,22 @@ $$(".talla").forEach((b) => b.addEventListener("click", () => {
   b.classList.add("on"); b.setAttribute("aria-checked", "true");
   estado.talla = b.textContent.trim();
 }));
+
+// Al escribir la cédula, trae el nombre desde el listado de asociados.
+let nombreDelListado = "";
+function buscarAsociado() {
+  const c = inCedula.value;
+  const nombre = ASOCIADOS[c] || "";
+  if (nombre) inNombre.value = nombre;
+  // Si la cédula cambió, no dejar el nombre de la persona anterior.
+  else if (nombreDelListado && inNombre.value === nombreDelListado) inNombre.value = "";
+  nombreDelListado = nombre;
+
+  const info = $("#cedula-info");
+  info.textContent = nombre ? "✓ Está en el listado." : "No aparece en el listado. Verifica el número.";
+  info.classList.toggle("no", !nombre);
+  info.hidden = !nombre && (c.length < 7 || !Object.keys(ASOCIADOS).length);
+}
 
 async function revisarDuplicado() {
   const c = inCedula.value.trim();
@@ -394,6 +417,8 @@ function mostrarExito(r, pendiente) {
 function limpiarFormulario() {
   inNombre.value = "";
   inCedula.value = "";
+  nombreDelListado = "";
+  $("#cedula-info").hidden = true;
   chkConfirmo.checked = false;
   $("#cedula-aviso").hidden = true;
   estado.duplicado = null;
