@@ -10,6 +10,7 @@ css/styles.css          Diseño
 js/app.js               Lógica: cámara, firma, guardado, historial
 js/firebase-config.js   ← AQUÍ van los datos de tu proyecto Firebase
 js/asociados.js         Listado cédula → nombre (datos personales: está en .gitignore, no se sube a GitHub)
+herramientas/           Script que sube ese listado a Firebase
 firestore.rules         Reglas de seguridad de la base de datos
 ```
 
@@ -23,6 +24,19 @@ firestore.rules         Reglas de seguridad de la base de datos
 5. Firestore → pestaña **Reglas** → pega el contenido de `firestore.rules` → Publicar.
 6. (Opcional) En `js/firebase-config.js` pon `META_TOTAL` con el número total de camisetas.
 
+## Subir el listado de asociados
+
+1. Firestore → **Reglas**: pega `firestore.rules`, pero en el bloque `asociados` cambia temporalmente `allow list, write: if false;` por:
+   ```
+   allow list: if false;
+   allow write: if request.auth != null;
+   ```
+   y publica.
+2. En la carpeta del proyecto ejecuta `node herramientas/subir-asociados.mjs`.
+3. **Vuelve a publicar `firestore.rules` tal como está en este proyecto**, para que nadie pueda modificar el listado.
+
+Sin señal, la app solo completa el nombre de las cédulas que ese teléfono ya haya consultado.
+
 ## Publicarla (para usarla desde el celular)
 
 La cámara del navegador **solo funciona con HTTPS**, así que hay que publicarla. Lo más fácil es Firebase Hosting (gratis):
@@ -30,7 +44,7 @@ La cámara del navegador **solo funciona con HTTPS**, así que hay que publicarl
 ```bash
 npm install -g firebase-tools
 firebase login
-firebase init hosting     # carpeta pública: .   ·   single-page app: No
+firebase use exporta-80fa4   # firebase.json ya viene configurado (no publica el listado)
 firebase deploy
 ```
 

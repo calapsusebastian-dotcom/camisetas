@@ -14,12 +14,6 @@ import { firebaseConfig, META_TOTAL, COLECCION } from "./firebase-config.js";
 // Si es false, no deja registrar dos entregas con la misma cédula.
 const PERMITIR_DUPLICADOS = false;
 
-// El listado no va en el repositorio (datos personales): si falta, la app sigue funcionando.
-let ASOCIADOS = {};
-import("./asociados.js")
-  .then((m) => { ASOCIADOS = m.ASOCIADOS; if ($("#cedula").value) { buscarAsociado(); validar(); } })
-  .catch(() => console.warn("Sin listado de asociados (js/asociados.js)."));
-
 // ---------- Firebase ----------
 const app = initializeApp(firebaseConfig);
 // Caché local: si se va la señal en la finca, se guarda en el teléfono y se sube al volver.
@@ -100,20 +94,42 @@ $$(".talla").forEach((b) => b.addEventListener("click", () => {
   estado.talla = b.textContent.trim();
 }));
 
-// Al escribir la cédula, trae el nombre desde el listado de asociados.
+// Al escribir la cédula, trae el nombre desde la colección "asociados".
 let nombreDelListado = "";
-function buscarAsociado() {
-  const c = inCedula.value;
-  const nombre = ASOCIADOS[c] || "";
-  if (nombre) inNombre.value = nombre;
-  // Si la cédula cambió, no dejar el nombre de la persona anterior.
-  else if (nombreDelListado && inNombre.value === nombreDelListado) inNombre.value = "";
-  nombreDelListado = nombre;
-
+let esperaBusqueda;
+function avisoListado(texto, encontrado = false) {
   const info = $("#cedula-info");
-  info.textContent = nombre ? "✓ Está en el listado." : "No aparece en el listado. Verifica el número.";
-  info.classList.toggle("no", !nombre);
-  info.hidden = !nombre && (c.length < 7 || !Object.keys(ASOCIADOS).length);
+  info.textContent = texto;
+  info.classList.toggle("no", !encontrado);
+  info.hidden = !texto;
+}
+
+function buscarAsociado() {
+  clearTimeout(esperaBusqueda);
+  // Si la cédula cambió, no dejar el nombre de la persona anterior.
+  if (nombreDelListado && inNombre.value === nombreDelListado) inNombre.value = "";
+  nombreDelListado = "";
+  avisoListado("");
+
+  const c = inCedula.value;
+  if (c.length < 7) return;
+  esperaBusqueda = setTimeout(async () => {
+    try {
+      await authLista;
+      const snap = await getDoc(doc(db, "asociados", c));
+      if (inCedula.value !== c) return;
+      if (snap.exists()) {
+        inNombre.value = nombreDelListado = snap.data().nombre;
+        avisoListado("✓ Está en el listado.", true);
+      } else {
+        avisoListado("No aparece en el listado. Verifica el número.");
+      }
+    } catch (e) {
+      console.warn("No se pudo consultar el listado", e);
+      if (inCedula.value === c) avisoListado("No se pudo consultar el listado. Escribe el nombre.");
+    }
+    validar();
+  }, 400);
 }
 
 async function revisarDuplicado() {
@@ -417,8 +433,7 @@ function mostrarExito(r, pendiente) {
 function limpiarFormulario() {
   inNombre.value = "";
   inCedula.value = "";
-  nombreDelListado = "";
-  $("#cedula-info").hidden = true;
+  buscarAsociado(); // con la cédula vacía solo limpia el aviso
   chkConfirmo.checked = false;
   $("#cedula-aviso").hidden = true;
   estado.duplicado = null;
